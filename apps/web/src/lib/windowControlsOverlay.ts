@@ -67,8 +67,17 @@ function subscribeTitlebarArea(listener: () => void): () => void {
   return () => overlay?.removeEventListener("geometrychange", listener);
 }
 
+/** macOS desktop, or a Linux desktop window drawing Mac-style window buttons (T3CODE_MAC_CHROME=1). */
+export function hasMacWindowButtons(): boolean {
+  return (
+    isElectron &&
+    (isMacPlatform(navigator.platform) ||
+      (window as { t3MacWindowChrome?: boolean }).t3MacWindowChrome === true)
+  );
+}
+
 function getNativeTitlebarHeight(): number {
-  if (isElectron && isMacPlatform(navigator.platform)) return MACOS_TITLEBAR_HEIGHT;
+  if (hasMacWindowButtons()) return MACOS_TITLEBAR_HEIGHT;
   const overlay = getWindowControlsOverlay();
   return overlay?.visible ? overlay.getTitlebarAreaRect().bottom : 0;
 }

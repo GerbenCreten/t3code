@@ -47,6 +47,8 @@ import * as ElectronShell from "../../electron/ElectronShell.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as Electron from "electron";
+// @effect-diagnostics-next-line nodeBuiltinImport:off - detached fire-and-forget compositor command.
+import * as NodeChildProcess from "node:child_process";
 import { msg } from "gt-i18n";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
@@ -625,4 +627,39 @@ export const restartAudioService = DesktopIpc.makeIpcMethod({
   payload: Schema.Void,
   result: Schema.Boolean,
   handler: ElectronAudio.restart,
+});
+
+// Own window buttons for frameless Linux windows (T3CODE_MAC_CHROME=1). Minimize and zoom can be routed to
+// compositor commands, because Electron's minimize/maximize do nothing on compositors such as Hyprland.
+const runWindowControlCommand = (command: string | undefined) =>
+  command === undefined || command.trim() === ""
+    ? false
+    : (NodeChildProcess.spawn("sh", ["-c", command], { detached: true, stdio: "ignore" }).unref(),
+      true);
+
+export const windowControl = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.WINDOW_CONTROL_CHANNEL,
+  payload: Schema.Literals(["close", "minimize", "zoom"]),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.windowControl")(function* (action, event) {
+    const electronWindow = yield* ElectronWindow.ElectronWindow;
+    const main = yield* electronWindow.main;
+    if (
+      event === undefined ||
+      Option.isNone(main) ||
+      main.value.webContents.id !== event.sender.id
+    ) {
+      return;
+    }
+    const window = main.value;
+    const env = yield* HostProcess.Environment;
+    if (action === "close") {
+      window.close();
+    } else if (action === "minimize") {
+      if (!runWindowControlCommand(env.T3CODE_MAC_MINIMIZE_CMD)) window.minimize();
+    } else if (!runWindowControlCommand(env.T3CODE_MAC_ZOOM_CMD)) {
+      if (window.isMaximized()) window.unmaximize();
+      else window.maximize();
+    }
+  }),
 });

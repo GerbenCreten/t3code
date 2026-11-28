@@ -46,7 +46,60 @@ try {
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Electron exposes the client platform in its sandboxed preload process.
 const clientPlatform = process.platform;
 
-if (clientPlatform === "darwin") {
+const macWindowChrome = clientPlatform === "linux" && process.env.T3CODE_MAC_CHROME === "1";
+
+if (macWindowChrome) {
+  contextBridge.exposeInMainWorld("t3MacWindowChrome", true);
+  // Mac-style window buttons for the frameless Linux window, sized like the desktop's own title bars.
+  const mountMacWindowButtons = () => {
+    const style = document.createElement("style");
+    style.textContent = `
+      #t3-mac-window-buttons { position: fixed; z-index: 2147483000; top: 19px; left: 16px; display: flex;
+        gap: 9px; -webkit-app-region: no-drag; app-region: no-drag; }
+      #t3-mac-window-buttons button { all: unset; box-sizing: border-box; width: 14px; height: 14px;
+        border-radius: 50%; display: grid; place-items: center; cursor: default;
+        box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25); }
+      #t3-mac-window-buttons svg { width: 8px; height: 8px; opacity: 0; }
+      #t3-mac-window-buttons:hover svg { opacity: 1; }
+      #t3-mac-window-buttons [data-action="close"] { background: #ff5f57; color: rgba(77, 0, 0, 0.75); }
+      #t3-mac-window-buttons [data-action="minimize"] { background: #febc2e; color: rgba(90, 56, 0, 0.75); }
+      #t3-mac-window-buttons [data-action="zoom"] { background: #28c840; color: rgba(0, 77, 0, 0.75); }
+      #t3-mac-window-buttons button:active { filter: brightness(0.85); }
+      html.t3-window-inactive #t3-mac-window-buttons:not(:hover) button {
+        background: rgba(128, 128, 128, 0.35); box-shadow: none; }
+    `;
+    const glyphs: Record<string, string> = {
+      close: '<path d="M1.5 1.5l5 5M6.5 1.5l-5 5"/>',
+      minimize: '<path d="M1 4h6"/>',
+      zoom: '<path d="M2 2.2h3.8v3.8z M6 5.8H2.2V2z" fill="currentColor" stroke="none"/>',
+    };
+    const group = document.createElement("div");
+    group.id = "t3-mac-window-buttons";
+    for (const action of ["close", "minimize", "zoom"] as const) {
+      const button = document.createElement("button");
+      button.dataset.action = action;
+      button.setAttribute(
+        "aria-label",
+        action === "zoom" ? "Zoom" : action[0]!.toUpperCase() + action.slice(1),
+      );
+      button.innerHTML = `<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">${glyphs[action]}</svg>`;
+      button.addEventListener("click", () => {
+        void ipcRenderer.invoke(IpcChannels.WINDOW_CONTROL_CHANNEL, action);
+      });
+      group.append(button);
+    }
+    document.head.append(style);
+    document.body.append(group);
+    const syncFocus = () =>
+      document.documentElement.classList.toggle("t3-window-inactive", !document.hasFocus());
+    window.addEventListener("focus", syncFocus);
+    window.addEventListener("blur", syncFocus);
+    syncFocus();
+  };
+  window.addEventListener("DOMContentLoaded", mountMacWindowButtons, { once: true });
+}
+
+if (clientPlatform === "darwin" || macWindowChrome) {
   // Native buttons ignore Chromium zoom; reserve native points even after reload.
   const syncWindowControlInset = () => {
     document.documentElement.style.setProperty(

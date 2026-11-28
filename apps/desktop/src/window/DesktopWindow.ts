@@ -347,6 +347,11 @@ function getWindowTitleBarOptions(
     };
   }
 
+  // T3CODE_MAC_CHROME=1: frameless on Linux; the preload draws Mac-style window buttons instead.
+  if (platform === "linux" && process.env.T3CODE_MAC_CHROME === "1") {
+    return { titleBarStyle: "hidden" };
+  }
+
   return {
     titleBarStyle: "hidden",
     titleBarOverlay: {
