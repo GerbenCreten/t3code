@@ -989,9 +989,13 @@ export const make = Effect.gen(function* () {
   const homeDir = yield* HostProcess.HomeDirectory;
   // `/private/tmp` is what macOS reports for sessions started in `/tmp`.
   const excludedProjectRoots = new Set(
-    [homeDir, NodeOS.tmpdir(), "/tmp", "/private/tmp"].map((directory) =>
-      normalizeProjectPathForComparison(path.resolve(directory)),
-    ),
+    // T3CODE_IMPORT_ALLOW_HOME=1 offers the home folder itself as an importable project.
+    [
+      ...(hostEnvironment.T3CODE_IMPORT_ALLOW_HOME === "1" ? [] : [homeDir]),
+      NodeOS.tmpdir(),
+      "/tmp",
+      "/private/tmp",
+    ].map((directory) => normalizeProjectPathForComparison(path.resolve(directory))),
   );
   const excludedProjectAncestors = [
     path.join(homeDir, "Downloads"),
