@@ -69,6 +69,7 @@ const layerDesktopClerk = (
   const environment = DesktopEnvironment.DesktopEnvironment.of({
     stateDir,
     isDevelopment,
+    isPackaged: !isDevelopment,
     appDataDirectory: "/tmp/app-data",
     platform,
   } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
@@ -85,6 +86,11 @@ const layerDesktopClerk = (
     quit: Effect.sync(() => {
       events.push("quit");
     }),
+    setAsDefaultProtocolClient: (protocol: string, path?: string, args?: readonly string[]) =>
+      Effect.sync(() => {
+        events.push(`setAsDefaultProtocolClient:${protocol}:${path}:${args?.join(" ")}`);
+        return true;
+      }),
     on: (name: string, listener: (...args: unknown[]) => void) =>
       Effect.acquireRelease(
         Effect.sync(() => {
@@ -142,10 +148,11 @@ describe("DesktopClerk", () => {
       isDevelopment: true,
       platform: "win32" as const,
       userData: "/tmp/app-data/t3code-dev",
+      protocolClient: "setAsDefaultProtocolClient:t3code-dev:/electron:/app/dist-electron/main.cjs",
     },
   ])(
     "creates the bridge before startup can yield to the event loop ($name)",
-    ({ isDevelopment, platform, userData }) => {
+    ({ isDevelopment, platform, userData, protocolClient }) => {
       const events: string[] = [];
       storageMock.mockReturnValue(storageAdapter);
       createClerkBridgeMock.mockImplementation(() => {
@@ -158,6 +165,12 @@ describe("DesktopClerk", () => {
           Layer.build(
             layerDesktopClerk(isDevelopment, events, platform, DesktopPreReadyFileSystem.layer),
           ),
+        ).pipe(
+          Effect.provideService(HostProcess.ExecutablePath, "/electron"),
+          Effect.provideService(HostProcess.Arguments, [
+            "/electron",
+            "/app/dist-electron/main.cjs",
+          ]),
         ),
       );
 
@@ -167,6 +180,7 @@ describe("DesktopClerk", () => {
         "on:second-instance",
         "on:open-url",
         "createClerkBridge",
+        ...(protocolClient ? [protocolClient] : []),
       ]);
       assert.deepEqual(storageMock.mock.calls, [
         [{ path: NodePath.join(NodePath.resolve(clerkStateDir), "clerk") }],

@@ -161,6 +161,17 @@ export const make = Effect.gen(function* () {
           }),
       }).pipe(Effect.orDie),
   );
+  // The bridge registers bare electron.exe, which opens Electron's default app instead of this one.
+  if (environment.platform === "win32" && !environment.isPackaged) {
+    const [, entry] = yield* HostProcess.Arguments;
+    if (entry) {
+      yield* electronApp.setAsDefaultProtocolClient(
+        ElectronProtocol.getDesktopScheme(environment.isDevelopment),
+        yield* HostProcess.ExecutablePath,
+        [path.resolve(entry)],
+      );
+    }
+  }
 
   return DesktopClerk.of({
     configure: Effect.gen(function* () {
